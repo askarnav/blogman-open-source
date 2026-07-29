@@ -23,7 +23,6 @@ login.login_view = 'login'
 
 class User(UserMixin):
     def __init__(self, user_id, name, email):
-        
         self.id = str(user_id)
         self.name = name
         self.email = email
@@ -116,6 +115,7 @@ def login():
 @app.route('/logout')
 def logout():
     session.clear()
+    session["user_name"] = ""
     logout_user()
     return redirect(url_for('get_all_posts'))
 
