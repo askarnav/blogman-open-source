@@ -1,0 +1,72 @@
+{% include "header.html" %}
+
+<!-- Page Header-->
+<header
+  class="masthead"
+  style="background-image: url('../static/assets/img/home-bg.jpg')"
+>
+  <div class="container position-relative px-4 px-lg-5">
+    <div class="row gx-4 gx-lg-5 justify-content-center">
+      <div class="col-md-10 col-lg-8 col-xl-7">
+        <div class="site-heading">
+{% if session.get('user_name') %}
+      <h1>Welcome back, {{ session['user_name'] }}!</h1>
+{% else %}
+  <h1>Welcome, Guest!</h1>
+{% endif %}
+
+
+          <span class="subheading">To a collection of amazing posts.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    <div class="alert alert-danger" role="alert" style="margin-bottom: 20px; list-style-type: none; padding: 15px; border-radius: 4px;">
+      {% for message in messages %}
+        <p style="margin: 0; color: #721c24;">⚠️ {{ message }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<!-- Main Content-->
+<!-- Main Content-->
+<div class="container px-4 px-lg-5">
+  <div class="row gx-4 gx-lg-5 justify-content-center">
+    <div class="col-md-10 col-lg-8 col-xl-7">
+
+      <!-- Post preview-->
+      {% for post in all_posts %}
+      <div class="post-preview">
+        <a href="{{ url_for('show_post', post_id=post['id']) }}">
+          <h2 class="post-title">{{ post['title'] }}</h2>
+          <h3 class="post-subtitle">{{ post['subtitle'] }}</h3>
+        </a>
+        <p class="post-meta">
+  Posted by
+  <a href="#">{{ post['author'] }}</a>
+  on {{ post['date'] }}
+
+  {% if current_user.id == '1' %}
+    <a href="{{ url_for('delete_post', post_id=post['id']) }}" style="color: red; margin-left: 10px;">✘</a>
+  {% endif %}
+</p>
+      </div>
+      <hr class="my-4" />
+      {% endfor %}
+
+      <div class="d-flex justify-content-end mb-4">
+        <a class="btn btn-primary float-right" href="{{ url_for('add_new_post') }}">Create New Post</a>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+
+{% include "footer.html" %}

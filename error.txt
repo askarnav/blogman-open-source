@@ -1,0 +1,50 @@
+Error caught: Install 'email_validator' for email validation support.
+-------------------------
+Error caught: 500 Internal Server Error: The server encountered an internal error and was unable to complete your request. Either the server is overloaded or there is an error in the application.
+-------------------------
+Error caught: 'user' is undefined
+-------------------------
+Error caught: 500 Internal Server Error: The server encountered an internal error and was unable to complete your request. Either the server is overloaded or there is an error in the application.
+-------------------------
+Error caught: 'user' is undefined
+-------------------------
+Error caught: 500 Internal Server Error: The server encountered an internal error and was unable to complete your request. Either the server is overloaded or there is an error in the application.
+-------------------------
+Error caught: 'user' is undefined
+-------------------------
+Error caught: 'user' is undefined
+-------------------------
+Error caught: 'user' is undefined
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: 404 Not Found: The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+-------------------------
+Error caught: Could not build url for endpoint 'show_post' with values ['id']. Did you forget to specify values ['post_id']?
+-------------------------
+Error caught: Error binding parameter 1: type 'LocalProxy' is not supported
+-------------------------
+Error caught: no such column: post_id
+-------------------------
+Error caught: no such column: post_id
+-------------------------
+Error caught: no such column: post_id
+-------------------------
+Error caught: no such column: post_id
+-------------------------

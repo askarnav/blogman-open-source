@@ -1,0 +1,4 @@
+make the contact form working with render form and validate on submit to write with it to a file
+
+
+<!-- TODO: Only show delete button if user id is 1 (admin user) -->

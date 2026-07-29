@@ -1,0 +1,5 @@
+Name = Arnav Somani
+Phone = None
+E-Mail = iam.arnav.somani@gmail.com
+Message = A structured series for beginners—perhaps focusing on platforms like Scratch, or introductory Python—would be incredibly beneficial for your audience. Your engaging teaching style would make programming concepts very easy and fun to learn for young students.Thank you for your amazing work, and I hope you consider launching a coding course soon!"
+-----------------------------------------------------
