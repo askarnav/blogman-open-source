@@ -1,0 +1,9 @@
+This app is a private repository on GitHub and uses Git for version control
+
+ --- copyright 2026 ---
+ all rights reserved
+ askarnav
+ dailychess tips present together
+
+ blogman
+ owner == arnav.somani
