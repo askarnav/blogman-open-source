@@ -23,7 +23,7 @@ login.login_view = 'login'
 
 class User(UserMixin):
     def __init__(self, user_id, name, email):
-        # Enforce that self.id is a string as required by Flask-Login specifications
+        
         self.id = str(user_id)
         self.name = name
         self.email = email
