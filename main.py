@@ -9,7 +9,6 @@ from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comme
 import os
 
 app = Flask(__name__)
-# Render will automatically inject your secret key from your environment settings
 app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-key-string")
 ckeditor = CKEditor(app)
 Bootstrap5(app)
@@ -18,12 +17,9 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
-
-# --- PostgreSQL Database Engine Hook ---
 def get_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
-        # Securely parse the Render connection string format
         clean_url = db_url.replace("postgresql://", "")
         auth, rest = clean_url.split("@")
         user, password = auth.split(":")
@@ -38,7 +34,6 @@ def get_db_connection():
             database=dbname
         )
     else:
-        # Local development fallback parameters
         return pg8000.dbapi.connect(
             user="posts_fuui_user",
             password="YOUR_ROTATED_PASSWORD",
@@ -47,14 +42,11 @@ def get_db_connection():
             database="posts_fuui"
         )
 
-
-# Helper Functions to handle dictionary mapping instead of sqlite3.Row
 def fetch_all_as_dict(cursor):
     if not cursor.description:
         return []
     columns = [desc[0] for desc in cursor.description]
     return [dict(zip(columns, row)) for row in cursor.fetchall()]
-
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
@@ -63,19 +55,16 @@ def fetch_one_as_dict(cursor):
     columns = [desc[0] for desc in cursor.description]
     return dict(zip(columns, row))
 
-
 class User(UserMixin):
     def __init__(self, user_id, name, email):
         self.id = str(user_id)
         self.name = name
         self.email = email
 
-
 @login.user_loader
 def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
-    # Changed placeholder syntax from '?' to '%s'
     cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (user_id,))
     tup = cursor.fetchone()
     db.close()
@@ -83,7 +72,6 @@ def load_user(user_id):
     if tup:
         return User(user_id=tup[0], name=tup[1], email=tup[2])
     return None
-
 
 @app.route('/register', methods=["POST", "GET"])
 def register():
@@ -98,14 +86,12 @@ def register():
         cursor = db.cursor()
 
         try:
-            # Users now insert into your unified cloud PostgreSQL database
             cursor.execute(
                 "INSERT INTO users (name, code, email) VALUES (%s, %s, %s)",
                 (name, password, email)
             )
             db.commit()
 
-            # Fetch back the newly created ID sequence
             cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
             user_id_row = cursor.fetchone()
             user_id = user_id_row[0] if user_id_row else None
@@ -117,12 +103,11 @@ def register():
             session["user_name"] = name
             return redirect(url_for('get_all_posts'))
 
-        except Exception as e:
-            flash("A user with this details already exists or database execution failed!")
+        except Exception:
+            flash("Registration failed. A user with those details might already exist.")
             db.close()
 
     return render_template("register.html", form=form)
-
 
 @app.route('/login', methods=["GET", "POST"])
 def login():
@@ -134,10 +119,7 @@ def login():
         db = get_db_connection()
         cursor = db.cursor()
 
-        cursor.execute(
-            "SELECT id, name, code, email FROM users WHERE email = %s",
-            (email,)
-        )
+        cursor.execute("SELECT id, name, code, email FROM users WHERE email = %s", (email,))
         row = cursor.fetchone()
         db.close()
 
@@ -145,11 +127,9 @@ def login():
             flash("Incorrect E-mail!")
         else:
             db_id, db_name, db_password_hash, db_email = row
-
             if check_password_hash(db_password_hash, code):
                 user_obj = User(user_id=db_id, name=db_name, email=db_email)
                 login_user(user_obj)
-
                 session["user_name"] = db_name
                 return redirect(url_for('get_all_posts'))
             else:
@@ -157,14 +137,12 @@ def login():
 
     return render_template("login.html", form=form)
 
-
 @app.route('/logout')
 def logout():
     session.clear()
     session["user_name"] = ""
     logout_user()
     return redirect(url_for('get_all_posts'))
-
 
 @app.route('/')
 def get_all_posts():
@@ -174,7 +152,6 @@ def get_all_posts():
     posts = fetch_all_as_dict(cursor)
     db.close()
     return render_template("index.html", all_posts=posts)
-
 
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
@@ -197,7 +174,6 @@ def show_post(post_id):
 
             db = get_db_connection()
             cursor = db.cursor()
-            # Escaped "user" keyword because user is an internal reserved word in Postgres
             cursor.execute(
                 "INSERT INTO comments (post, \"user\", comment) VALUES (%s, %s, %s)",
                 (post_id, user_name, comment_text)
@@ -207,7 +183,6 @@ def show_post(post_id):
             return redirect(url_for('show_post', post_id=post_id))
 
     return render_template("post.html", post=requested_post, form=form, comments=comments)
-
 
 @app.route("/new-post", methods=["GET", "POST"])
 def add_new_post():
@@ -230,7 +205,6 @@ def add_new_post():
         db.close()
         return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
-
 
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
 def edit_post(post_id):
@@ -265,7 +239,6 @@ def edit_post(post_id):
 
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
-
 @app.route("/delete/<int:post_id>")
 def delete_post(post_id):
     db = get_db_connection()
@@ -275,11 +248,9 @@ def delete_post(post_id):
     db.close()
     return redirect(url_for('get_all_posts'))
 
-
 @app.route("/about")
 def about():
     return render_template("about.html")
-
 
 @app.route("/contact", methods=["GET", "POST"])
 def contact():
@@ -290,37 +261,30 @@ def contact():
         email = request.form.get("email")
         message = request.form.get("message")
 
-        with open("log.txt", "a") as file:
-            file.write(
-                f"Name = {name}\n"
-                f"Phone = {phone}\n"
-                f"E-Mail = {email}\n"
-                f"Message = {message}\n"
-                f"-----------------------------------------------------\n"
-            )
+        db = get_db_connection()
+        cursor = db.cursor()
+        cursor.execute(
+            "INSERT INTO contact_messages (name, phone, email, message) VALUES (%s, %s, %s, %s)",
+            (name, phone, email, message)
+        )
+        db.commit()
+        db.close()
 
+        flash("Your message was sent successfully!")
         return redirect(url_for('get_all_posts'))
 
     return render_template("contact.html", form=form)
 
-
 class Err:
     def __repr__(self):
         return "<obj.main@errorhandler>"
-
     def __str__(self):
         return "errorhandler.arnavsomani.flask.server"
 
-
 @app.errorhandler(Exception)
 def handle(Error):
-    error = Err()
-    print(repr(error))
-    print(str(error))
-    with open("error.txt", "a+", encoding="utf-8") as log:
-        log.write(f"Error caught: {str(Error)}\n")
-    return "An internal server error occurred.", 500
-
+    print(str(Error))
+    return f"An internal server error occurred: {str(Error)}", 500
 
 if __name__ == '__main__':
     app.run(debug=True)

@@ -13,7 +13,7 @@ class CreatePostForm(FlaskForm):
     body = CKEditorField("Blog Content", validators=[DataRequired()])
     submit = SubmitField("Submit Post")
 
-# Helper Connection Engine: Handles secure environment variables from Render
+# Central Database Hook for utilities
 def get_forms_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
@@ -43,35 +43,32 @@ def fetch(post_id=None):
         cursor.execute("SELECT * FROM blog_posts")
         raw = cursor.fetchall()
 
+    if not raw or raw[0] is None:
+        data.close()
+        return None if post_id else []
+
+    # Dynamic Column Mapping using PostgreSQL descriptor headers
+    objects = [desc[0] for desc in cursor.description]
     data.close()
 
     final = []
-    # Ensure this matches the exact sequence of columns in your PostgreSQL table dump!
-    objects = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
-
     for tup in raw:
-        if tup is None or tup[0] is None:
+        if tup is None:
             continue
         new_dict = {}
-        i = -1
-        for obj in tup:
-            i += 1
+        for i, obj in enumerate(tup):
             if i < len(objects):
                 new_dict[objects[i]] = obj
         final.append(new_dict)
 
-    # FIX: Correctly return the dictionary item instead of the list wrapper
     if post_id:
         return final[0] if final else None
     return final
 
-
-
 def fetch_comments(post_id):
     data = get_forms_db_connection()
     conn = data.cursor()
-
-    # Wrapped the reserved keyword "user" in double quotes
+    # "user" is a PostgreSQL reserved keyword; wrapped in quotes
     conn.execute("SELECT \"user\", comment FROM comments WHERE post = %s", (post_id,))
     raw = conn.fetchall()
     data.close()
@@ -81,19 +78,16 @@ def fetch_comments(post_id):
 
     for tup in raw:
         new_dict = {}
-        i = -1
-        for content in tup:
-            i += 1
-            new_dict[objects[i]] = content
+        for i, content in enumerate(tup):
+            if i < len(objects):
+                new_dict[objects[i]] = content
         final.append(new_dict)
 
     return final
 
-
 def fetch_users():
     data = get_forms_db_connection()
     cursor = data.cursor()
-
     cursor.execute("SELECT * FROM users")
     raw = cursor.fetchall()
     data.close()
@@ -103,14 +97,12 @@ def fetch_users():
 
     for tup in raw:
         new_dict = {}
-        i = -1
-        for x in tup:
-            i += 1
-            new_dict[objects[i]] = x
+        for i, x in enumerate(tup):
+            if i < len(objects):
+                new_dict[objects[i]] = x
         final.append(new_dict)
 
     return final
-
 
 class ContactForm(FlaskForm):
     name = StringField("Enter your name:", [DataRequired()])
@@ -119,19 +111,16 @@ class ContactForm(FlaskForm):
     message = TextAreaField("Enter your message:", [DataRequired()])
     submit = SubmitField("Send Message")
 
-
 class Register(FlaskForm):
     name = StringField("Enter your name:", [DataRequired()])
     email = StringField("Enter your email-id:", [DataRequired(), Email()])
     code = PasswordField("Enter your password:", [DataRequired()])
     submit = SubmitField("Create User")
 
-
 class LoginForm(FlaskForm):
     email = StringField("Enter your email address: ", [DataRequired()])
     code = PasswordField("Enter your password: ", [DataRequired()])
     submit = SubmitField("Login")
-
 
 class Comment(FlaskForm):
     comment = CKEditorField("Enter the comment: ", [DataRequired()])
