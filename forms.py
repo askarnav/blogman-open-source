@@ -37,7 +37,6 @@ def fetch(post_id=None):
     cursor = data.cursor()
 
     if post_id:
-        # Swapped SQLite '?' with PostgreSQL '%s'
         cursor.execute("SELECT * FROM blog_posts WHERE id = %s", (post_id,))
         raw = [cursor.fetchone()]
     else:
@@ -47,19 +46,25 @@ def fetch(post_id=None):
     data.close()
 
     final = []
+    # Ensure this matches the exact sequence of columns in your PostgreSQL table dump!
     objects = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
 
     for tup in raw:
-        if tup is None:
+        if tup is None or tup[0] is None:
             continue
         new_dict = {}
         i = -1
         for obj in tup:
             i += 1
-            new_dict[objects[i]] = obj
+            if i < len(objects):
+                new_dict[objects[i]] = obj
         final.append(new_dict)
 
-    return final[0] if post_id else final
+    # FIX: Correctly return the dictionary item instead of the list wrapper
+    if post_id:
+        return final[0] if final else None
+    return final
+
 
 
 def fetch_comments(post_id):
