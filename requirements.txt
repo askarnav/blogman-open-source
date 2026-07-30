@@ -3,7 +3,7 @@ flask-bootstrap
 # =======================
 # In the terminal use:
 # pip install -r ./requirements_3.13.txt
-
+gunicorn==21.2.0
 blinker==1.8.2
 Bootstrap-Flask==2.5.0
 click==8.1.7
