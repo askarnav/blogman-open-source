@@ -9,7 +9,7 @@ from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comme
 import os
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-key-string")
+app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
 ckeditor = CKEditor(app)
 Bootstrap5(app)
 
@@ -42,18 +42,25 @@ def get_db_connection():
             database="posts_fuui"
         )
 
+# Helper Class for dot-notation handling inside templates
+class JinjaObject(dict):
+    def __getattr__(self, name):
+        if name in self:
+            return self[name]
+        raise AttributeError(f"No attribute {name}")
+
 def fetch_all_as_dict(cursor):
     if not cursor.description:
         return []
-    columns = [desc[0] for desc in cursor.description]
-    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+    columns = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
+    return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
-    if not row or not cursor.description:
+    if not row:
         return None
-    columns = [desc[0] for desc in cursor.description]
-    return dict(zip(columns, row))
+    columns = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
+    return JinjaObject(zip(columns, row))
 
 class User(UserMixin):
     def __init__(self, user_id, name, email):
@@ -65,7 +72,7 @@ class User(UserMixin):
 def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (user_id,))
+    cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
     tup = cursor.fetchone()
     db.close()
 
@@ -104,7 +111,7 @@ def register():
             return redirect(url_for('get_all_posts'))
 
         except Exception:
-            flash("Registration failed. A user with those details might already exist.")
+            flash("Registration processing encountered an infrastructure conflict.")
             db.close()
 
     return render_template("register.html", form=form)
@@ -127,9 +134,11 @@ def login():
             flash("Incorrect E-mail!")
         else:
             db_id, db_name, db_password_hash, db_email = row
+
             if check_password_hash(db_password_hash, code):
                 user_obj = User(user_id=db_id, name=db_name, email=db_email)
                 login_user(user_obj)
+
                 session["user_name"] = db_name
                 return redirect(url_for('get_all_posts'))
             else:
@@ -148,7 +157,7 @@ def logout():
 def get_all_posts():
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT * FROM blog_posts')
+    cursor.execute('SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts')
     posts = fetch_all_as_dict(cursor)
     db.close()
     return render_template("index.html", all_posts=posts)
@@ -157,7 +166,7 @@ def get_all_posts():
 def show_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT * FROM blog_posts WHERE id = %s', (post_id,))
+    cursor.execute('SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts WHERE id = %s', (post_id,))
     requested_post = fetch_one_as_dict(cursor)
     db.close()
 
@@ -274,17 +283,6 @@ def contact():
         return redirect(url_for('get_all_posts'))
 
     return render_template("contact.html", form=form)
-
-class Err:
-    def __repr__(self):
-        return "<obj.main@errorhandler>"
-    def __str__(self):
-        return "errorhandler.arnavsomani.flask.server"
-
-@app.errorhandler(Exception)
-def handle(Error):
-    print(str(Error))
-    return f"An internal server error occurred: {str(Error)}", 500
 
 if __name__ == '__main__':
     app.run(debug=True)

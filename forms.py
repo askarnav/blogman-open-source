@@ -13,7 +13,6 @@ class CreatePostForm(FlaskForm):
     body = CKEditorField("Blog Content", validators=[DataRequired()])
     submit = SubmitField("Submit Post")
 
-# Central Database Hook for utilities
 def get_forms_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
@@ -32,30 +31,33 @@ def get_forms_db_connection():
             database="posts_fuui"
         )
 
+# Helper Class: Converts database dictionary rows into objects so template dot notation works!
+class JinjaObject(dict):
+    def __getattr__(self, name):
+        if name in self:
+            return self[name]
+        raise AttributeError(f"No attribute {name}")
+
 def fetch(post_id=None):
     data = get_forms_db_connection()
     cursor = data.cursor()
 
     if post_id:
-        cursor.execute("SELECT * FROM blog_posts WHERE id = %s", (post_id,))
+        cursor.execute("SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts WHERE id = %s", (post_id,))
         raw = [cursor.fetchone()]
     else:
-        cursor.execute("SELECT * FROM blog_posts")
+        cursor.execute("SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts")
         raw = cursor.fetchall()
 
-    if not raw or raw[0] is None:
-        data.close()
-        return None if post_id else []
-
-    # Dynamic Column Mapping using PostgreSQL descriptor headers
-    objects = [desc[0] for desc in cursor.description]
     data.close()
 
     final = []
+    objects = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
+
     for tup in raw:
-        if tup is None:
+        if not tup or tup is None:
             continue
-        new_dict = {}
+        new_dict = JinjaObject()
         for i, obj in enumerate(tup):
             if i < len(objects):
                 new_dict[objects[i]] = obj
@@ -68,7 +70,6 @@ def fetch(post_id=None):
 def fetch_comments(post_id):
     data = get_forms_db_connection()
     conn = data.cursor()
-    # "user" is a PostgreSQL reserved keyword; wrapped in quotes
     conn.execute("SELECT \"user\", comment FROM comments WHERE post = %s", (post_id,))
     raw = conn.fetchall()
     data.close()
@@ -77,7 +78,9 @@ def fetch_comments(post_id):
     objects = ["user", "comment"]
 
     for tup in raw:
-        new_dict = {}
+        if not tup:
+            continue
+        new_dict = JinjaObject()
         for i, content in enumerate(tup):
             if i < len(objects):
                 new_dict[objects[i]] = content
@@ -88,7 +91,7 @@ def fetch_comments(post_id):
 def fetch_users():
     data = get_forms_db_connection()
     cursor = data.cursor()
-    cursor.execute("SELECT * FROM users")
+    cursor.execute("SELECT id, name, code, email FROM users")
     raw = cursor.fetchall()
     data.close()
 
@@ -96,7 +99,9 @@ def fetch_users():
     objects = ["id", "name", "code", "email"]
 
     for tup in raw:
-        new_dict = {}
+        if not tup:
+            continue
+        new_dict = JinjaObject()
         for i, x in enumerate(tup):
             if i < len(objects):
                 new_dict[objects[i]] = x
