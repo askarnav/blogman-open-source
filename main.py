@@ -3,22 +3,65 @@ from flask import Flask, abort, session, render_template, redirect, url_for, fla
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
-import sqlite3
+import pg8000.dbapi
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
 import os
 
-print(generate_password_hash("Arnav2814@"))
-
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY")
+# Render will automatically inject your secret key from your environment settings
+app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-key-string")
 ckeditor = CKEditor(app)
 Bootstrap5(app)
-
 
 login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
+
+
+# --- PostgreSQL Database Engine Hook ---
+def get_db_connection():
+    db_url = os.environ.get('DATABASE_URL')
+    if db_url:
+        # Securely parse the Render connection string format
+        clean_url = db_url.replace("postgresql://", "")
+        auth, rest = clean_url.split("@")
+        user, password = auth.split(":")
+        host_port, dbname = rest.split("/")
+        host, port = host_port.split(":")
+
+        return pg8000.dbapi.connect(
+            user=user,
+            password=password,
+            host=host,
+            port=int(port),
+            database=dbname
+        )
+    else:
+        # Local development fallback parameters
+        return pg8000.dbapi.connect(
+            user="posts_fuui_user",
+            password="YOUR_ROTATED_PASSWORD",
+            host="://render.com",
+            port=5432,
+            database="posts_fuui"
+        )
+
+
+# Helper Functions to handle dictionary mapping instead of sqlite3.Row
+def fetch_all_as_dict(cursor):
+    if not cursor.description:
+        return []
+    columns = [desc[0] for desc in cursor.description]
+    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def fetch_one_as_dict(cursor):
+    row = cursor.fetchone()
+    if not row or not cursor.description:
+        return None
+    columns = [desc[0] for desc in cursor.description]
+    return dict(zip(columns, row))
 
 
 class User(UserMixin):
@@ -30,11 +73,12 @@ class User(UserMixin):
 
 @login.user_loader
 def load_user(user_id):
-    data = sqlite3.connect("instance/users.db")
-    cursor = data.cursor()
-    cursor.execute("SELECT id, name, email FROM users WHERE id = ?", (user_id,))
+    db = get_db_connection()
+    cursor = db.cursor()
+    # Changed placeholder syntax from '?' to '%s'
+    cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (user_id,))
     tup = cursor.fetchone()
-    data.close()
+    db.close()
 
     if tup:
         return User(user_id=tup[0], name=tup[1], email=tup[2])
@@ -50,18 +94,22 @@ def register():
         password = generate_password_hash(code, salt_length=8)
         email = form.email.data
 
-        data = sqlite3.connect("instance/users.db")
-        conn = data.cursor()
+        db = get_db_connection()
+        cursor = db.cursor()
 
         try:
-            conn.execute(
-                "INSERT INTO users (name, code, email) VALUES (?, ?, ?)",
+            # Users now insert into your unified cloud PostgreSQL database
+            cursor.execute(
+                "INSERT INTO users (name, code, email) VALUES (%s, %s, %s)",
                 (name, password, email)
             )
-            data.commit()
+            db.commit()
 
-            user_id = conn.lastrowid
-            data.close()
+            # Fetch back the newly created ID sequence
+            cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
+            user_id_row = cursor.fetchone()
+            user_id = user_id_row[0] if user_id_row else None
+            db.close()
 
             user_obj = User(user_id=user_id, name=name, email=email)
             login_user(user_obj)
@@ -69,9 +117,9 @@ def register():
             session["user_name"] = name
             return redirect(url_for('get_all_posts'))
 
-        except sqlite3.IntegrityError:
-            flash("A user with this name, password or email already exists in our database!")
-            data.close()
+        except Exception as e:
+            flash("A user with this details already exists or database execution failed!")
+            db.close()
 
     return render_template("register.html", form=form)
 
@@ -83,14 +131,14 @@ def login():
         code = form.code.data
         email = form.email.data
 
-        db = sqlite3.connect("instance/users.db")
-        cur = db.cursor()
+        db = get_db_connection()
+        cursor = db.cursor()
 
-        cur.execute(
-            "SELECT id, name, code, email FROM users WHERE email=?",
+        cursor.execute(
+            "SELECT id, name, code, email FROM users WHERE email = %s",
             (email,)
         )
-        row = cur.fetchone()
+        row = cursor.fetchone()
         db.close()
 
         if row is None:
@@ -110,8 +158,6 @@ def login():
     return render_template("login.html", form=form)
 
 
-
-
 @app.route('/logout')
 def logout():
     session.clear()
@@ -120,23 +166,23 @@ def logout():
     return redirect(url_for('get_all_posts'))
 
 
-
 @app.route('/')
 def get_all_posts():
-    conn = sqlite3.connect('instance/posts.db')
-    conn.row_factory = sqlite3.Row
-    posts = conn.execute('SELECT * FROM blog_posts').fetchall()
-    conn.close()
+    db = get_db_connection()
+    cursor = db.cursor()
+    cursor.execute('SELECT * FROM blog_posts')
+    posts = fetch_all_as_dict(cursor)
+    db.close()
     return render_template("index.html", all_posts=posts)
-
 
 
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
-    connection = sqlite3.connect('instance/posts.db')
-    connection.row_factory = sqlite3.Row
-    requested_post = connection.execute('SELECT * FROM blog_posts WHERE id = ?', (post_id,)).fetchone()
-    connection.close()
+    db = get_db_connection()
+    cursor = db.cursor()
+    cursor.execute('SELECT * FROM blog_posts WHERE id = %s', (post_id,))
+    requested_post = fetch_one_as_dict(cursor)
+    db.close()
 
     if requested_post is None:
         abort(404)
@@ -149,17 +195,15 @@ def show_post(post_id):
             user_name = session["user_name"]
             comment_text = form.comment.data
 
-            data = sqlite3.connect("instance/posts.db")
-            conn = data.cursor()
-
-
-            conn.execute(
-                "INSERT INTO comments (post, user, comment) VALUES (?, ?, ?)",
+            db = get_db_connection()
+            cursor = db.cursor()
+            # Escaped "user" keyword because user is an internal reserved word in Postgres
+            cursor.execute(
+                "INSERT INTO comments (post, \"user\", comment) VALUES (%s, %s, %s)",
                 (post_id, user_name, comment_text)
             )
-
-            data.commit()
-            data.close()
+            db.commit()
+            db.close()
             return redirect(url_for('show_post', post_id=post_id))
 
     return render_template("post.html", post=requested_post, form=form, comments=comments)
@@ -169,34 +213,31 @@ def show_post(post_id):
 def add_new_post():
     form = CreatePostForm()
     if form.validate_on_submit():
-        database = sqlite3.connect('instance/posts.db')
-        database.execute(
-            'INSERT INTO blog_posts (title, subtitle, body, img_url, author, date) VALUES (?, ?, ?, ?, ?, ?)',
+        db = get_db_connection()
+        cursor = db.cursor()
+        cursor.execute(
+            'INSERT INTO blog_posts (title, subtitle, body, img_url, author, date) VALUES (%s, %s, %s, %s, %s, %s)',
             (
                 form.title.data,
                 form.subtitle.data,
                 form.body.data,
                 form.img_url.data,
-                "Author Name",  # Placeholder since user authentication/current_user is not fully configured yet
+                "Author Name",
                 date.today().strftime("%B %d, %Y")
             )
         )
-        database.commit()
-        database.close()
+        db.commit()
+        db.close()
         return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
 
 
-
-# noinspection PyShadowingNames
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
 def edit_post(post_id):
     post = fetch(post_id)
     if post is None:
         abort(404)
 
-
-    # CREATE FORM
     edit_form = CreatePostForm(
         title=post['title'],
         subtitle=post['subtitle'],
@@ -206,9 +247,10 @@ def edit_post(post_id):
     )
 
     if edit_form.validate_on_submit():
-        conn = sqlite3.connect('instance/posts.db')
-        conn.execute(
-            'UPDATE blog_posts SET title = ?, subtitle = ?, img_url = ?, body = ? WHERE id = ?',
+        db = get_db_connection()
+        cursor = db.cursor()
+        cursor.execute(
+            'UPDATE blog_posts SET title = %s, subtitle = %s, img_url = %s, body = %s WHERE id = %s',
             (
                 edit_form.title.data,
                 edit_form.subtitle.data,
@@ -217,20 +259,20 @@ def edit_post(post_id):
                 post_id
             )
         )
-        conn.commit()
-        conn.close()
+        db.commit()
+        db.close()
         return redirect(url_for("show_post", post_id=post_id, users=current_user))
 
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
 
-
 @app.route("/delete/<int:post_id>")
 def delete_post(post_id):
-    conn = sqlite3.connect('instance/posts.db')
-    conn.execute('DELETE FROM blog_posts WHERE id = ?', (post_id,))
-    conn.commit()
-    conn.close()
+    db = get_db_connection()
+    cursor = db.cursor()
+    cursor.execute('DELETE FROM blog_posts WHERE id = %s', (post_id,))
+    db.commit()
+    db.close()
     return redirect(url_for('get_all_posts'))
 
 
@@ -262,40 +304,23 @@ def contact():
     return render_template("contact.html", form=form)
 
 
-
-
-
-
-
 class Err:
-    def __init__(self):
-        self.__str__()
-
     def __repr__(self):
         return "<obj.main@errorhandler>"
 
     def __str__(self):
-        return "errorhandler.arnavsomani.flask.server:???localhost:5003?////errorhandler.py.handle_exception-askarnav2-26-pybughelper.server_stringg"
-
-
-error = Err()
-print(error)
-print(repr(error))
-print(str(error))
+        return "errorhandler.arnavsomani.flask.server"
 
 
 @app.errorhandler(Exception)
 def handle(Error):
-    # noinspection PyShadowingNames
     error = Err()
     print(repr(error))
     print(str(error))
     with open("error.txt", "a+", encoding="utf-8") as log:
-        log.write(f"Error caught: {str(Error)}\n-------------------------\n")
-
-    return render_template("500.html"), 500
-
+        log.write(f"Error caught: {str(Error)}\n")
+    return "An internal server error occurred.", 500
 
 
-if __name__ == "__main__":
-    app.run(debug=False, port=5003)
+if __name__ == '__main__':
+    app.run(debug=True)
