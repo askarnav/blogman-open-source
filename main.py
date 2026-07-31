@@ -78,17 +78,12 @@ def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
     cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
-    row = cursor.fetchone()
-
-    if row:
-        columns = [desc[0].lower() for desc in cursor.description]
-        user_data = dict(zip(columns, row))
-        cursor.close()
-        db.close()
-        return User(user_id=user_data['id'], name=user_data['name'], email=user_data['email'])
-
-    cursor.close()
+    tup = cursor.fetchone()
     db.close()
+
+    if tup:
+        # Pull the values strictly by position: index 0, 1, and 2
+        return User(user_id=tup[0], name=tup[1], email=tup[2])
     return None
 
 
