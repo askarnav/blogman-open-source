@@ -31,7 +31,6 @@ def get_forms_db_connection():
             database="posts_fuui"
         )
 
-# Helper Class: Converts database dictionary rows into objects so template dot notation works!
 class JinjaObject(dict):
     def __getattr__(self, name):
         if name in self:
@@ -43,7 +42,6 @@ def fetch(post_id=None):
     cursor = data.cursor()
 
     if post_id:
-        # Explicitly fetch the exact 7 columns from your blog_posts table
         cursor.execute("SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts WHERE id = %s", (int(post_id),))
         raw = [cursor.fetchone()]
     else:
@@ -53,11 +51,10 @@ def fetch(post_id=None):
     data.close()
 
     final = []
-    # These match the exact indices of your SELECT statement above
     objects = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
 
     for tup in raw:
-        if not tup or tup is None or tup[0] is None:
+        if not tup or tup is None:
             continue
         new_dict = JinjaObject()
         for i, obj in enumerate(tup):
@@ -66,9 +63,8 @@ def fetch(post_id=None):
         final.append(new_dict)
 
     if post_id:
-        return final[0] if final else None
+        return final if final else None
     return final
-
 
 def fetch_comments(post_id):
     data = get_forms_db_connection()
