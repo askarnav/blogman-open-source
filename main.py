@@ -82,7 +82,6 @@ def load_user(user_id):
     db.close()
 
     if tup:
-        # Pull the values strictly by position: index 0, 1, and 2
         return User(user_id=tup[0], name=tup[1], email=tup[2])
     return None
 
