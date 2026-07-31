@@ -244,7 +244,7 @@ def edit_post(post_id):
         )
         db.commit()
         db.close()
-        return redirect(url_for("show_post", post_id=post_id, users=current_user))
+        return redirect(url_for("show_post", post_id=post_id, current_user=current_user))
 
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
