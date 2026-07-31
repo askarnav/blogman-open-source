@@ -17,6 +17,7 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
+
 def get_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
@@ -37,30 +38,33 @@ def get_db_connection():
         return pg8000.dbapi.connect(
             user="posts_fuui_user",
             password="YOUR_ROTATED_PASSWORD",
-            host="://render.com",
+            host="dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com",
             port=5432,
             database="posts_fuui"
         )
 
-# Helper Class for dot-notation handling inside templates
+
 class JinjaObject(dict):
     def __getattr__(self, name):
         if name in self:
             return self[name]
         raise AttributeError(f"No attribute {name}")
 
+
 def fetch_all_as_dict(cursor):
     if not cursor.description:
         return []
-    columns = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
+    columns = [desc[0].lower() for desc in cursor.description]
     return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
+
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
-    if not row:
+    if not row or not cursor.description:
         return None
-    columns = ["id", "title", "date", "body", "author", "img_url", "subtitle"]
+    columns = [desc[0].lower() for desc in cursor.description]
     return JinjaObject(zip(columns, row))
+
 
 class User(UserMixin):
     def __init__(self, user_id, name, email):
@@ -68,17 +72,25 @@ class User(UserMixin):
         self.name = name
         self.email = email
 
+
 @login.user_loader
 def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
     cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
-    tup = cursor.fetchone()
-    db.close()
+    row = cursor.fetchone()
 
-    if tup:
-        return User(user_id=tup[0], name=tup[1], email=tup[2])
+    if row:
+        columns = [desc[0].lower() for desc in cursor.description]
+        user_data = dict(zip(columns, row))
+        cursor.close()
+        db.close()
+        return User(user_id=user_data['id'], name=user_data['name'], email=user_data['email'])
+
+    cursor.close()
+    db.close()
     return None
+
 
 @app.route('/register', methods=["POST", "GET"])
 def register():
@@ -102,6 +114,7 @@ def register():
             cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
             user_id_row = cursor.fetchone()
             user_id = user_id_row[0] if user_id_row else None
+            cursor.close()
             db.close()
 
             user_obj = User(user_id=user_id, name=name, email=email)
@@ -111,10 +124,12 @@ def register():
             return redirect(url_for('get_all_posts'))
 
         except Exception:
-            flash("Registration processing encountered an infrastructure conflict.")
+            flash("Registration processing encountered a database error.")
+            cursor.close()
             db.close()
 
     return render_template("register.html", form=form)
+
 
 @app.route('/login', methods=["GET", "POST"])
 def login():
@@ -125,26 +140,29 @@ def login():
 
         db = get_db_connection()
         cursor = db.cursor()
-
         cursor.execute("SELECT id, name, code, email FROM users WHERE email = %s", (email,))
         row = cursor.fetchone()
-        db.close()
 
         if row is None:
             flash("Incorrect E-mail!")
+            cursor.close()
+            db.close()
         else:
-            db_id, db_name, db_password_hash, db_email = row
+            columns = [desc[0].lower() for desc in cursor.description]
+            user_data = dict(zip(columns, row))
+            cursor.close()
+            db.close()
 
-            if check_password_hash(db_password_hash, code):
-                user_obj = User(user_id=db_id, name=db_name, email=db_email)
+            if check_password_hash(user_data['code'], code):
+                user_obj = User(user_id=user_data['id'], name=user_data['name'], email=user_data['email'])
                 login_user(user_obj)
-
-                session["user_name"] = db_name
+                session["user_name"] = user_data['name']
                 return redirect(url_for('get_all_posts'))
             else:
                 flash("Incorrect password!")
 
     return render_template("login.html", form=form)
+
 
 @app.route('/logout')
 def logout():
@@ -153,21 +171,25 @@ def logout():
     logout_user()
     return redirect(url_for('get_all_posts'))
 
+
 @app.route('/')
 def get_all_posts():
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts')
+    cursor.execute('SELECT * FROM blog_posts')
     posts = fetch_all_as_dict(cursor)
+    cursor.close()
     db.close()
     return render_template("index.html", all_posts=posts)
+
 
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT id, title, date, body, author, img_url, subtitle FROM blog_posts WHERE id = %s', (post_id,))
+    cursor.execute('SELECT * FROM blog_posts WHERE id = %s', (int(post_id),))
     requested_post = fetch_one_as_dict(cursor)
+    cursor.close()
     db.close()
 
     if requested_post is None:
@@ -185,13 +207,15 @@ def show_post(post_id):
             cursor = db.cursor()
             cursor.execute(
                 "INSERT INTO comments (post, \"user\", comment) VALUES (%s, %s, %s)",
-                (post_id, user_name, comment_text)
+                (int(post_id), user_name, comment_text)
             )
             db.commit()
+            cursor.close()
             db.close()
             return redirect(url_for('show_post', post_id=post_id))
 
     return render_template("post.html", post=requested_post, form=form, comments=comments)
+
 
 @app.route("/new-post", methods=["GET", "POST"])
 def add_new_post():
@@ -211,9 +235,11 @@ def add_new_post():
             )
         )
         db.commit()
+        cursor.close()
         db.close()
         return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
+
 
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
 def edit_post(post_id):
@@ -239,27 +265,32 @@ def edit_post(post_id):
                 edit_form.subtitle.data,
                 edit_form.img_url.data,
                 edit_form.body.data,
-                post_id
+                int(post_id)
             )
         )
         db.commit()
+        cursor.close()
         db.close()
-        return redirect(url_for("show_post", post_id=post_id, current_user=current_user))
+        return redirect(url_for("show_post", post_id=post_id))
 
     return render_template("make-post.html", form=edit_form, is_edit=True)
+
 
 @app.route("/delete/<int:post_id>")
 def delete_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('DELETE FROM blog_posts WHERE id = %s', (post_id,))
+    cursor.execute('DELETE FROM blog_posts WHERE id = %s', (int(post_id),))
     db.commit()
+    cursor.close()
     db.close()
     return redirect(url_for('get_all_posts'))
+
 
 @app.route("/about")
 def about():
     return render_template("about.html")
+
 
 @app.route("/contact", methods=["GET", "POST"])
 def contact():
@@ -277,12 +308,14 @@ def contact():
             (name, phone, email, message)
         )
         db.commit()
+        cursor.close()
         db.close()
 
         flash("Your message was sent successfully!")
         return redirect(url_for('get_all_posts'))
 
     return render_template("contact.html", form=form)
+
 
 if __name__ == '__main__':
     app.run(debug=True)
