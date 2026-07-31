@@ -22,13 +22,20 @@ def get_forms_db_connection():
         auth, rest = clean_url.split("@")
         user, password = auth.split(":")
         host_port, dbname = rest.split("/")
-        host, port = host_port.split(":")
-        return pg8000.dbapi.connect(user=user, password=password, host=host, port=int(port), database=dbname)
+
+        if ":" in host_port:
+            host, port = host_port.split(":")
+            port = int(port)
+        else:
+            host = host_port
+            port = 5432
+
+        return pg8000.dbapi.connect(user=user, password=password, host=host, port=port, database=dbname)
     else:
         return pg8000.dbapi.connect(
             user="posts_fuui_user",
             password="YOUR_ROTATED_PASSWORD",
-            host="dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com",
+            host="://render.com",
             port=5432,
             database="posts_fuui"
         )

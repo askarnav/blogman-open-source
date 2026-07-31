@@ -21,24 +21,32 @@ login.login_view = 'login'
 def get_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
+        # Securely handle both internal and external connection string variations
         clean_url = db_url.replace("postgresql://", "")
         auth, rest = clean_url.split("@")
         user, password = auth.split(":")
         host_port, dbname = rest.split("/")
-        host, port = host_port.split(":")
+
+        # FIX: Check if a port exists before attempting to unpack it
+        if ":" in host_port:
+            host, port = host_port.split(":")
+            port = int(port)
+        else:
+            host = host_port
+            port = 5432  # Fallback to standard default PostgreSQL port number
 
         return pg8000.dbapi.connect(
             user=user,
             password=password,
             host=host,
-            port=int(port),
+            port=port,
             database=dbname
         )
     else:
         return pg8000.dbapi.connect(
             user="posts_fuui_user",
             password="YOUR_ROTATED_PASSWORD",
-            host="dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com",
+            host="://render.com",
             port=5432,
             database="posts_fuui"
         )
