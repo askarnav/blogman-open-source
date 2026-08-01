@@ -2,6 +2,7 @@ from datetime import date
 from flask import Flask, abort, session, render_template, redirect, url_for, flash, request
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
+# noinspection PyUnusedImports
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
 import pg8000.dbapi
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -27,13 +28,12 @@ def get_db_connection():
         user, password = auth.split(":")
         host_port, dbname = rest.split("/")
 
-        # FIX: Check if a port exists before attempting to unpack it
         if ":" in host_port:
             host, port = host_port.split(":")
             port = int(port)
         else:
             host = host_port
-            port = 5432  # Fallback to standard default PostgreSQL port number
+            port = 5432
 
         return pg8000.dbapi.connect(
             user=user,
@@ -232,7 +232,7 @@ def add_new_post():
                 form.subtitle.data,
                 form.body.data,
                 form.img_url.data,
-                "Author Name",
+                session["user_name"],
                 date.today().strftime("%B %d, %Y")
             )
         )
@@ -317,6 +317,37 @@ def contact():
         return redirect(url_for('get_all_posts'))
 
     return render_template("contact.html", form=form)
+
+
+
+
+
+print(current_user)
+
+class Err:
+    def __init__(self):
+        print(self.__str__())
+
+    def __repr__(self):
+        return "<object.err at main-askarnav2026-errorhandler-proff-consolemode-error-Err>"
+
+    def __str__(self):
+        return "Err Class.error-handler.askarnav2026-blogman"
+
+
+err = Err()
+print(repr(err), "\n", str(Err))
+
+
+
+@app.errorhandler
+def error(Exception):
+    try:
+        pass
+    except Exception as e:
+        with open("error.txt", "a") as err_F:
+            err_F.write(str(Exception))
+
 
 
 if __name__ == '__main__':
