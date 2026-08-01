@@ -313,11 +313,6 @@ def contact():
         cursor.close()
         db.close()
 
-        raw = cursor.fetchall()
-
-        with open("log.txt", "w") as log:
-            log.write(raw)
-
         flash("Your message was sent successfully!")
         return redirect(url_for('get_all_posts'))
 
