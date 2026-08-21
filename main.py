@@ -363,4 +363,4 @@ def handle_global_exception(e):
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run()
