@@ -338,16 +338,28 @@ class Err:
 err = Err()
 print(repr(err), "\n", str(Err))
 
+import sys
+import traceback
+from flask import render_template
 
 
-@app.errorhandler
-def error(Exception):
-    try:
-        pass
-    except Exception as e:
-        with open("error.txt", "a") as err_F:
-            err_F.write(str(Exception))
+@app.errorhandler(Exception)
+def handle_global_exception(e):
+    tb = traceback.format_exc()
 
+    log_payload = (
+        "\n"
+        "=================== LIVE APP EXCEPTION ===================\n"
+        f"Exception Type: {type(e).__name__}\n"
+        f"Exception Message: {str(e)}\n"
+        f"Traceback:\n{tb}"
+        "==========================================================\n"
+    )
+
+    sys.stderr.write(log_payload)
+    sys.stderr.flush()
+
+    return render_template("login.html"), 500
 
 
 if __name__ == '__main__':
