@@ -18,8 +18,10 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
+DSN = 'postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com/posts_fuui'
+
 def get_db_connection():
-    return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
+    return psycopg2.connect(DSN)
 
 
 class JinjaObject(dict):
