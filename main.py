@@ -17,8 +17,10 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
 
+DSN = 'postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com/posts_fuui'
+
 def get_db_connection():
-    return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
+    return psycopg2.connect(DSN)
 
 class JinjaObject(dict):
     def __getattr__(self, name):
@@ -46,6 +48,8 @@ class User(UserMixin):
         self.name = name
         self.email = email
 
+
+# noinspection PyNoneFunctionAssignment
 @login_manager.user_loader
 def load_user(user_id):
     db = get_db_connection()
