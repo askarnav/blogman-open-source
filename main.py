@@ -1,28 +1,24 @@
+import os
+import psycopg2
 from datetime import date
 from flask import Flask, abort, session, render_template, redirect, url_for, flash, request
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
-from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
-import pg8000.dbapi
+from flask_login import UserMixin, login_user, LoginManager, current_user, login_required, logout_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
-import os
-import psycopg2
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'MyVerySecretKeyForTaskly2026Andialsousethiskeyforblogman-759jandistudeinclass7cintheyar2026pleasedonotsharethissecretkeywithanyoneintheworlthankyou'
 ckeditor = CKEditor(app)
 Bootstrap5(app)
 
-login = LoginManager()
-login.init_app(app)
-login.login_view = 'login'
-
-DSN = 'postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com/posts_fuui'
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
 
 def get_db_connection():
-    return psycopg2.connect(DSN)
-
+    return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
 
 class JinjaObject(dict):
     def __getattr__(self, name):
@@ -50,20 +46,18 @@ class User(UserMixin):
         self.name = name
         self.email = email
 
-@login.user_loader
+@login_manager.user_loader
 def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
+    cursor.execute("SELECT id, username, email FROM blog_users WHERE id = %s", (int(user_id),))
     tup = cursor.fetchone()
     cursor.close()
-    db.close()
+    conn_id = db.close()
     if tup:
-        # Tuple Unpacking: Explicitly separates values without using square brackets
         db_id, db_name, db_email = tup
         return User(user_id=db_id, name=db_name, email=db_email)
     return None
-
 
 @app.route('/register', methods=["POST", "GET"])
 def register():
@@ -77,36 +71,26 @@ def register():
         cursor = db.cursor()
         try:
             cursor.execute(
-                "INSERT INTO users (name, code, email) VALUES (%s, %s, %s)",
+                "INSERT INTO blog_users (username, code, email) VALUES (%s, %s, %s)",
                 (name, password, email)
             )
             db.commit()
-
-            cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
+            cursor.execute("SELECT id FROM blog_users WHERE email = %s", (email,))
             user_id_row = cursor.fetchone()
             cursor.close()
             db.close()
-
             if user_id_row:
                 user_id, = user_id_row
                 user_obj = User(user_id=user_id, name=name, email=email)
                 login_user(user_obj)
                 session["user_name"] = name
                 return redirect(url_for('get_all_posts'))
-            else:
-                flash("Registration processing encountered a database tracking error.")
-                return redirect(url_for('register'))
-
         except Exception:
-            if 'cursor' in locals():
-                cursor.close()
-            if 'db' in locals():
-                db.close()
+            cursor.close()
+            db.close()
             flash("Registration processing encountered a database error.")
             return redirect(url_for('register'))
-
     return render_template("register.html", form=form)
-
 
 @app.route('/login', methods=["GET", "POST"])
 def login():
@@ -116,18 +100,15 @@ def login():
         email = form.email.data
         db = get_db_connection()
         cursor = db.cursor()
-
-        cursor.execute("SELECT id, name, code, email FROM users WHERE email = %s", (email,))
+        cursor.execute("SELECT id, username, code, email FROM blog_users WHERE email = %s", (email,))
         row = cursor.fetchone()
         cursor.close()
         db.close()
-
         if row is None:
             flash("Incorrect E-mail!")
             return redirect(url_for('login'))
         else:
             db_id, db_name, db_hashed_code, db_email = row
-
             if check_password_hash(db_hashed_code, code):
                 user_obj = User(user_id=db_id, name=db_name, email=db_email)
                 login_user(user_obj)
@@ -136,9 +117,7 @@ def login():
             else:
                 flash("Incorrect password!")
                 return redirect(url_for('login'))
-
     return render_template("login.html", form=form)
-
 
 @app.route('/logout')
 def logout():
@@ -186,6 +165,7 @@ def show_post(post_id):
     return render_template("post.html", post=requested_post, form=form, comments=comments)
 
 @app.route("/new-post", methods=["GET", "POST"])
+@login_required
 def add_new_post():
     form = CreatePostForm()
     if form.validate_on_submit():
@@ -205,10 +185,11 @@ def add_new_post():
         db.commit()
         cursor.close()
         db.close()
-        return redirect(url_for("get_all_posts"))
+        return redirect(url_for('get_all_posts'))
     return render_template("make-post.html", form=form)
 
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
+@login_required
 def edit_post(post_id):
     post = fetch(post_id)
     if post is None:
@@ -240,6 +221,7 @@ def edit_post(post_id):
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
 @app.route("/delete/<int:post_id>")
+@login_required
 def delete_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
@@ -274,5 +256,21 @@ def contact():
         return redirect(url_for('get_all_posts'))
     return render_template("contact.html", form=form)
 
+def init_db():
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS blog_users (
+            id SERIAL PRIMARY KEY, 
+            username VARCHAR(150) NOT NULL, 
+            email VARCHAR(150) NOT NULL UNIQUE, 
+            code TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    cur.close()
+    conn.close()
+
 if __name__ == '__main__':
+    init_db()
     app.run(debug=True)

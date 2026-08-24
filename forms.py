@@ -1,5 +1,5 @@
 import os
-import pg8000.dbapi
+import psycopg2
 from flask_wtf import FlaskForm
 from wtforms import StringField, SubmitField, PasswordField
 from wtforms.fields.simple import TextAreaField
@@ -7,9 +7,7 @@ from wtforms.validators import DataRequired, URL, Email
 from flask_ckeditor import CKEditorField
 
 def get_forms_db_connection():
-    import psycopg2
     return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
-
 
 class JinjaObject(dict):
     def __getattr__(self, name):
@@ -66,7 +64,7 @@ def fetch_comments(post_id):
 def fetch_users():
     data = get_forms_db_connection()
     cursor = data.cursor()
-    cursor.execute("SELECT id, name, email FROM users")
+    cursor.execute("SELECT id, username, email FROM blog_users")
     raw = cursor.fetchall()
     if not raw:
         cursor.close()
