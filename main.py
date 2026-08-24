@@ -2,15 +2,15 @@ from datetime import date
 from flask import Flask, abort, session, render_template, redirect, url_for, flash, request
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
-# noinspection PyUnusedImports
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
 import pg8000.dbapi
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
 import os
+import psycopg2
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
+app.config['SECRET_KEY'] = 'MyVerySecretKeyForTaskly2026Andialsousethiskeyforblogman-759jandistudeinclass7cintheyar2026pleasedonotsharethissecretkeywithanyoneintheworlthankyou'
 ckeditor = CKEditor(app)
 Bootstrap5(app)
 
@@ -18,38 +18,8 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
-
 def get_db_connection():
-    db_url = os.environ.get('DATABASE_URL')
-    if db_url:
-        # Securely handle both internal and external connection string variations
-        clean_url = db_url.replace("postgresql://", "")
-        auth, rest = clean_url.split("@")
-        user, password = auth.split(":")
-        host_port, dbname = rest.split("/")
-
-        if ":" in host_port:
-            host, port = host_port.split(":")
-            port = int(port)
-        else:
-            host = host_port
-            port = 5432
-
-        return pg8000.dbapi.connect(
-            user=user,
-            password=password,
-            host=host,
-            port=port,
-            database=dbname
-        )
-    else:
-        return pg8000.dbapi.connect(
-            user="posts_fuui_user",
-            password="YOUR_ROTATED_PASSWORD",
-            host="://render.com",
-            port=5432,
-            database="posts_fuui"
-        )
+    return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
 
 
 class JinjaObject(dict):
@@ -58,13 +28,12 @@ class JinjaObject(dict):
             return self[name]
         raise AttributeError(f"No attribute {name}")
 
-
 def fetch_all_as_dict(cursor):
+    rows = cursor.fetchall()
     if not cursor.description:
         return []
     columns = [desc[0].lower() for desc in cursor.description]
-    return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
-
+    return [JinjaObject(zip(columns, row)) for row in rows]
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
@@ -73,13 +42,11 @@ def fetch_one_as_dict(cursor):
     columns = [desc[0].lower() for desc in cursor.description]
     return JinjaObject(zip(columns, row))
 
-
 class User(UserMixin):
     def __init__(self, user_id, name, email):
         self.id = str(user_id)
         self.name = name
         self.email = email
-
 
 @login.user_loader
 def load_user(user_id):
@@ -87,10 +54,12 @@ def load_user(user_id):
     cursor = db.cursor()
     cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
     tup = cursor.fetchone()
+    cursor.close()
     db.close()
-
     if tup:
-        return User(user_id=tup[0], name=tup[1], email=tup[2])
+        # Tuple Unpacking: Explicitly separates values without using square brackets
+        db_id, db_name, db_email = tup
+        return User(user_id=db_id, name=db_name, email=db_email)
     return None
 
 
@@ -100,12 +69,10 @@ def register():
     if form.validate_on_submit():
         name = form.name.data
         code = form.code.data
-        password = generate_password_hash(code, salt_length=8)
+        password = generate_password_hash(code)
         email = form.email.data
-
         db = get_db_connection()
         cursor = db.cursor()
-
         try:
             cursor.execute(
                 "INSERT INTO users (name, code, email) VALUES (%s, %s, %s)",
@@ -115,20 +82,26 @@ def register():
 
             cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
             user_id_row = cursor.fetchone()
-            user_id = user_id_row[0] if user_id_row else None
             cursor.close()
             db.close()
 
-            user_obj = User(user_id=user_id, name=name, email=email)
-            login_user(user_obj)
-
-            session["user_name"] = name
-            return redirect(url_for('get_all_posts'))
+            if user_id_row:
+                user_id, = user_id_row
+                user_obj = User(user_id=user_id, name=name, email=email)
+                login_user(user_obj)
+                session["user_name"] = name
+                return redirect(url_for('get_all_posts'))
+            else:
+                flash("Registration processing encountered a database tracking error.")
+                return redirect(url_for('register'))
 
         except Exception:
+            if 'cursor' in locals():
+                cursor.close()
+            if 'db' in locals():
+                db.close()
             flash("Registration processing encountered a database error.")
-            cursor.close()
-            db.close()
+            return redirect(url_for('register'))
 
     return render_template("register.html", form=form)
 
@@ -139,29 +112,28 @@ def login():
     if form.validate_on_submit():
         code = form.code.data
         email = form.email.data
-
         db = get_db_connection()
         cursor = db.cursor()
+
         cursor.execute("SELECT id, name, code, email FROM users WHERE email = %s", (email,))
         row = cursor.fetchone()
+        cursor.close()
+        db.close()
 
         if row is None:
             flash("Incorrect E-mail!")
-            cursor.close()
-            db.close()
+            return redirect(url_for('login'))
         else:
-            columns = [desc[0].lower() for desc in cursor.description]
-            user_data = dict(zip(columns, row))
-            cursor.close()
-            db.close()
+            db_id, db_name, db_hashed_code, db_email = row
 
-            if check_password_hash(user_data['code'], code):
-                user_obj = User(user_id=user_data['id'], name=user_data['name'], email=user_data['email'])
+            if check_password_hash(db_hashed_code, code):
+                user_obj = User(user_id=db_id, name=db_name, email=db_email)
                 login_user(user_obj)
-                session["user_name"] = user_data['name']
+                session["user_name"] = db_name
                 return redirect(url_for('get_all_posts'))
             else:
                 flash("Incorrect password!")
+                return redirect(url_for('login'))
 
     return render_template("login.html", form=form)
 
@@ -173,38 +145,32 @@ def logout():
     logout_user()
     return redirect(url_for('get_all_posts'))
 
-
 @app.route('/')
 def get_all_posts():
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT * FROM blog_posts')
+    cursor.execute('SELECT id, title, subtitle, body, author, img_url, date FROM blog_posts')
     posts = fetch_all_as_dict(cursor)
     cursor.close()
     db.close()
     return render_template("index.html", all_posts=posts)
 
-
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT * FROM blog_posts WHERE id = %s', (int(post_id),))
+    cursor.execute('SELECT id, title, subtitle, body, author, img_url, date FROM blog_posts WHERE id = %s', (int(post_id),))
     requested_post = fetch_one_as_dict(cursor)
     cursor.close()
     db.close()
-
     if requested_post is None:
         abort(404)
-
     form = Comment()
     comments = fetch_comments(post_id)
-
     if session.get("user_name"):
         if form.validate_on_submit():
             user_name = session["user_name"]
             comment_text = form.comment.data
-
             db = get_db_connection()
             cursor = db.cursor()
             cursor.execute(
@@ -215,9 +181,7 @@ def show_post(post_id):
             cursor.close()
             db.close()
             return redirect(url_for('show_post', post_id=post_id))
-
     return render_template("post.html", post=requested_post, form=form, comments=comments)
-
 
 @app.route("/new-post", methods=["GET", "POST"])
 def add_new_post():
@@ -242,13 +206,11 @@ def add_new_post():
         return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
 
-
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
 def edit_post(post_id):
     post = fetch(post_id)
     if post is None:
         abort(404)
-
     edit_form = CreatePostForm(
         title=post['title'],
         subtitle=post['subtitle'],
@@ -256,7 +218,6 @@ def edit_post(post_id):
         author=post['author'],
         body=post['body']
     )
-
     if edit_form.validate_on_submit():
         db = get_db_connection()
         cursor = db.cursor()
@@ -274,9 +235,7 @@ def edit_post(post_id):
         cursor.close()
         db.close()
         return redirect(url_for("show_post", post_id=post_id))
-
     return render_template("make-post.html", form=edit_form, is_edit=True)
-
 
 @app.route("/delete/<int:post_id>")
 def delete_post(post_id):
@@ -288,11 +247,9 @@ def delete_post(post_id):
     db.close()
     return redirect(url_for('get_all_posts'))
 
-
 @app.route("/about")
 def about():
     return render_template("about.html")
-
 
 @app.route("/contact", methods=["GET", "POST"])
 def contact():
@@ -302,7 +259,6 @@ def contact():
         phone = request.form.get("contact")
         email = request.form.get("email")
         message = request.form.get("message")
-
         db = get_db_connection()
         cursor = db.cursor()
         cursor.execute(
@@ -312,55 +268,9 @@ def contact():
         db.commit()
         cursor.close()
         db.close()
-
         flash("Your message was sent successfully!")
         return redirect(url_for('get_all_posts'))
-
     return render_template("contact.html", form=form)
 
-
-
-
-
-print(current_user)
-
-class Err:
-    def __init__(self):
-        print(self.__str__())
-
-    def __repr__(self):
-        return "<object.err at main-askarnav2026-errorhandler-proff-consolemode-error-Err>"
-
-    def __str__(self):
-        return "Err Class.error-handler.askarnav2026-blogman"
-
-
-err = Err()
-print(repr(err), "\n", str(Err))
-
-import sys
-import traceback
-from flask import render_template
-
-
-@app.errorhandler(Exception)
-def handle_global_exception(e):
-    tb = traceback.format_exc()
-
-    log_payload = (
-        "\n"
-        "=================== LIVE APP EXCEPTION ===================\n"
-        f"Exception Type: {type(e).__name__}\n"
-        f"Exception Message: {str(e)}\n"
-        f"Traceback:\n{tb}"
-        "==========================================================\n"
-    )
-
-    sys.stderr.write(log_payload)
-    sys.stderr.flush()
-
-    return render_template("login.html"), 500
-
-
 if __name__ == '__main__':
-    app.run()
+    app.run(debug=True)
