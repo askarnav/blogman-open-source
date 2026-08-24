@@ -7,13 +7,9 @@ from wtforms.validators import DataRequired, URL, Email
 from flask_ckeditor import CKEditorField
 
 def get_forms_db_connection():
-    return pg8000.dbapi.connect(
-        user="posts_fuui_user",
-        password="D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V",
-        host="://render.com",
-        port=5432,
-        database="posts_fuui"
-    )
+    import psycopg2
+    return psycopg2.connect('postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@://render.com')
+
 
 class JinjaObject(dict):
     def __getattr__(self, name):
