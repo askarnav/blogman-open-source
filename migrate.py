@@ -1,14 +1,13 @@
-#POSTGRE SQL--------------------------------------------------------------------------------------
 import socket
 import ssl
 import struct
 
-# Your Render database credentials
-HOST = "dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com"
+# Populated from your newly generated Render target URL parameters
+HOST = "dpg-daakc0ugekts73ef0e80-a.oregon-postgres.render.com"
 PORT = 5432
-USER = "posts_fuui_user"
-DB = "posts_fuui"
-PASS = "D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V"
+USER = "askarnav"
+DB = "posts_y0fp"
+PASS = "O6TWul1z7prRicgvxdGikvmTIN95siTb"
 
 
 def build_packet(data):
@@ -38,7 +37,6 @@ while True:
     msg_type = s.recv(1)
     if not msg_type:
         break
-
     msg_len = struct.unpack("!I", s.recv(4))[0] - 4
     msg_body = s.recv(msg_len) if msg_len > 0 else b""
 
@@ -84,7 +82,3 @@ while True:
 s.sendall(b'X' + struct.pack("!I", 4))
 s.close()
 print("Migration process finished.")
-# -------------------
-#
-#
-# --------------------------------------------------------------------------------

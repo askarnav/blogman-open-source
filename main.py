@@ -1,26 +1,61 @@
-import os
-import psycopg2
 from datetime import date
 from flask import Flask, abort, session, render_template, redirect, url_for, flash, request
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
-from flask_login import UserMixin, login_user, LoginManager, current_user, login_required, logout_user
+# noinspection PyUnusedImports
+from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
+import pg8000.dbapi
+import ssl
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
+import os
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'MyVerySecretKeyForTaskly2026Andialsousethiskeyforblogman-759jandistudeinclass7cintheyar2026pleasedonotsharethissecretkeywithanyoneintheworlthankyou'
+app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
 ckeditor = CKEditor(app)
 Bootstrap5(app)
 
-login_manager = LoginManager()
-login_manager.init_app(app)
-login_manager.login_view = 'login'
+login = LoginManager()
+login.init_app(app)
+login.login_view = 'login'
 
-DSN = 'postgresql://posts_fuui_user:D9VjVBMC5qvlIzx2t7rAv1KC4aFfjp0V@dpg-d9li63u7bikc7393dhp0-a.oregon-postgres.render.com/posts_fuui'
+# Enforce secure SSL connection rules required by Render
+ssl_context = ssl.create_default_context()
+
 
 def get_db_connection():
-    return psycopg2.connect(DSN)
+    db_url = os.environ.get('DATABASE_URL')
+    if db_url:
+        # Securely handle both internal and external connection string variations
+        clean_url = db_url.replace("postgresql://", "")
+        auth, rest = clean_url.split("@")
+        user, password = auth.split(":")
+        host_port, dbname = rest.split("/")
+        if ":" in host_port:
+            host, port = host_port.split(":")
+            port = int(port)
+        else:
+            host = host_port
+            port = 5432
+        return pg8000.dbapi.connect(
+            user=user,
+            password=password,
+            host=host,
+            port=port,
+            database=dbname,
+            ssl_context=ssl_context
+        )
+    else:
+        # Fallback to direct credentials with active SSL reinforcement
+        return pg8000.dbapi.connect(
+            user="askarnav",
+            password="YOUR_ROTATED_PASSWORD",
+            host="dpg-daakc0ugekts73ef0e80-a.oregon-postgres.render.com",
+            port=5432,
+            database="posts_y0fp",
+            ssl_context=ssl_context
+        )
+
 
 class JinjaObject(dict):
     def __getattr__(self, name):
@@ -28,12 +63,13 @@ class JinjaObject(dict):
             return self[name]
         raise AttributeError(f"No attribute {name}")
 
+
 def fetch_all_as_dict(cursor):
-    rows = cursor.fetchall()
     if not cursor.description:
         return []
     columns = [desc[0].lower() for desc in cursor.description]
-    return [JinjaObject(zip(columns, row)) for row in rows]
+    return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
+
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
@@ -42,6 +78,7 @@ def fetch_one_as_dict(cursor):
     columns = [desc[0].lower() for desc in cursor.description]
     return JinjaObject(zip(columns, row))
 
+
 class User(UserMixin):
     def __init__(self, user_id, name, email):
         self.id = str(user_id)
@@ -49,19 +86,18 @@ class User(UserMixin):
         self.email = email
 
 
-# noinspection PyNoneFunctionAssignment
-@login_manager.user_loader
+@login.user_loader
 def load_user(user_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute("SELECT id, username, email FROM blog_users WHERE id = %s", (int(user_id),))
+    cursor.execute("SELECT id, name, email FROM users WHERE id = %s", (int(user_id),))
     tup = cursor.fetchone()
     cursor.close()
-    conn_id = db.close()
+    db.close()
     if tup:
-        db_id, db_name, db_email = tup
-        return User(user_id=db_id, name=db_name, email=db_email)
+        return User(user_id=tup[0], name=tup[1], email=tup[2])
     return None
+
 
 @app.route('/register', methods=["POST", "GET"])
 def register():
@@ -69,32 +105,31 @@ def register():
     if form.validate_on_submit():
         name = form.name.data
         code = form.code.data
-        password = generate_password_hash(code)
+        password = generate_password_hash(code, salt_length=8)
         email = form.email.data
         db = get_db_connection()
         cursor = db.cursor()
         try:
             cursor.execute(
-                "INSERT INTO blog_users (username, code, email) VALUES (%s, %s, %s)",
+                "INSERT INTO users (name, code, email) VALUES (%s, %s, %s)",
                 (name, password, email)
             )
             db.commit()
-            cursor.execute("SELECT id FROM blog_users WHERE email = %s", (email,))
+            cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
             user_id_row = cursor.fetchone()
+            user_id = user_id_row[0] if user_id_row else None
             cursor.close()
             db.close()
-            if user_id_row:
-                user_id, = user_id_row
-                user_obj = User(user_id=user_id, name=name, email=email)
-                login_user(user_obj)
-                session["user_name"] = name
-                return redirect(url_for('get_all_posts'))
+            user_obj = User(user_id=user_id, name=name, email=email)
+            login_user(user_obj)
+            session["user_name"] = name
+            return redirect(url_for('get_all_posts'))
         except Exception:
+            flash("Registration processing encountered a database error.")
             cursor.close()
             db.close()
-            flash("Registration processing encountered a database error.")
-            return redirect(url_for('register'))
     return render_template("register.html", form=form)
+
 
 @app.route('/login', methods=["GET", "POST"])
 def login():
@@ -104,24 +139,26 @@ def login():
         email = form.email.data
         db = get_db_connection()
         cursor = db.cursor()
-        cursor.execute("SELECT id, username, code, email FROM blog_users WHERE email = %s", (email,))
+        cursor.execute("SELECT id, name, code, email FROM users WHERE email = %s", (email,))
         row = cursor.fetchone()
-        cursor.close()
-        db.close()
         if row is None:
             flash("Incorrect E-mail!")
-            return redirect(url_for('login'))
+            cursor.close()
+            db.close()
         else:
-            db_id, db_name, db_hashed_code, db_email = row
-            if check_password_hash(db_hashed_code, code):
-                user_obj = User(user_id=db_id, name=db_name, email=db_email)
+            columns = [desc[0].lower() for desc in cursor.description]
+            user_data = dict(zip(columns, row))
+            cursor.close()
+            db.close()
+            if check_password_hash(user_data['code'], code):
+                user_obj = User(user_id=user_data['id'], name=user_data['name'], email=user_data['email'])
                 login_user(user_obj)
-                session["user_name"] = db_name
+                session["user_name"] = user_data['name']
                 return redirect(url_for('get_all_posts'))
             else:
                 flash("Incorrect password!")
-                return redirect(url_for('login'))
     return render_template("login.html", form=form)
+
 
 @app.route('/logout')
 def logout():
@@ -130,21 +167,23 @@ def logout():
     logout_user()
     return redirect(url_for('get_all_posts'))
 
+
 @app.route('/')
 def get_all_posts():
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT id, title, subtitle, body, author, img_url, date FROM blog_posts')
+    cursor.execute('SELECT * FROM blog_posts')
     posts = fetch_all_as_dict(cursor)
     cursor.close()
     db.close()
     return render_template("index.html", all_posts=posts)
 
+
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
-    cursor.execute('SELECT id, title, subtitle, body, author, img_url, date FROM blog_posts WHERE id = %s', (int(post_id),))
+    cursor.execute('SELECT * FROM blog_posts WHERE id = %s', (int(post_id),))
     requested_post = fetch_one_as_dict(cursor)
     cursor.close()
     db.close()
@@ -168,8 +207,8 @@ def show_post(post_id):
             return redirect(url_for('show_post', post_id=post_id))
     return render_template("post.html", post=requested_post, form=form, comments=comments)
 
+
 @app.route("/new-post", methods=["GET", "POST"])
-@login_required
 def add_new_post():
     form = CreatePostForm()
     if form.validate_on_submit():
@@ -189,11 +228,11 @@ def add_new_post():
         db.commit()
         cursor.close()
         db.close()
-        return redirect(url_for('get_all_posts'))
+        return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
 
+
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
-@login_required
 def edit_post(post_id):
     post = fetch(post_id)
     if post is None:
@@ -224,8 +263,8 @@ def edit_post(post_id):
         return redirect(url_for("show_post", post_id=post_id))
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
+
 @app.route("/delete/<int:post_id>")
-@login_required
 def delete_post(post_id):
     db = get_db_connection()
     cursor = db.cursor()
@@ -235,9 +274,11 @@ def delete_post(post_id):
     db.close()
     return redirect(url_for('get_all_posts'))
 
+
 @app.route("/about")
 def about():
     return render_template("about.html")
+
 
 @app.route("/contact", methods=["GET", "POST"])
 def contact():
@@ -260,24 +301,22 @@ def contact():
         return redirect(url_for('get_all_posts'))
     return render_template("contact.html", form=form)
 
-def init_db():
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS blog_users (
-            id SERIAL PRIMARY KEY, 
-            username VARCHAR(150) NOT NULL, 
-            email VARCHAR(150) NOT NULL UNIQUE, 
-            code TEXT NOT NULL
-        )
-    """)
-    conn.commit()
-    cur.close()
-    conn.close()
+
+import sys
+import traceback
 
 
-init_db()
+@app.errorhandler(Exception)
+def handle_global_exception(e):
+    tb = traceback.format_exc()
+    log_payload = (
+        "\n"
+        "=================== LIVE APP EXCEPTION ===================\n"
+        f"Exception Type: {type(e).__name__}\n"
+        f"Exception Message: {str(e)}\n"f"Traceback:\n{tb}""==========================================================\n")
+    sys.stderr.write(log_payload)
+    sys.stderr.flush()
+    return render_template("login.html"), 500
 
-if __name__ == '__main__':
-    init_db()
-    app.run(debug=True)
+if __name__ == 'main':
+    app.run()
