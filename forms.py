@@ -1,29 +1,13 @@
-import os
 import psycopg2
 from flask_wtf import FlaskForm
 from wtforms import StringField, SubmitField, PasswordField
 from wtforms.fields.simple import TextAreaField
 from wtforms.validators import DataRequired, URL, Email
 from flask_ckeditor import CKEditorField
-from urllib.parse import urlparse
 
 
 def get_forms_db_connection():
-    db_url = os.environ.get('DATABASE_URL', 'postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com')
-
-    if db_url.startswith("postgres://"):
-        db_url = db_url.replace("postgres://", "postgresql://", 1)
-
-    parsed = urlparse(db_url)
-
-    return psycopg2.connect(
-        user=parsed.username,
-        password=parsed.password,
-        host=parsed.hostname,
-        port=parsed.port or 5432,
-        database=parsed.path.lstrip('/'),
-        sslmode='require'
-    )
+    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com', sslmode='require')
 
 
 class JinjaObject(dict):
@@ -43,12 +27,12 @@ def fetch(post_id=None):
         cursor.execute("SELECT * FROM blog_posts")
         raw = cursor.fetchall()
 
-    if not raw or raw is None or raw[0] is None:
+    if not raw or raw[0] is None:
         cursor.close()
         data.close()
         return None if post_id else []
 
-    columns = [desc[0].lower() for desc in cursor.description]
+    columns = [desc.lower() for desc in cursor.description]
     cursor.close()
     data.close()
 
@@ -72,7 +56,7 @@ def fetch_comments(post_id):
         cursor.close()
         data.close()
         return []
-    columns = [desc[0].lower() for desc in cursor.description]
+    columns = [desc.lower() for desc in cursor.description]
     cursor.close()
     data.close()
     return [JinjaObject(zip(columns, row)) for row in raw]
@@ -87,7 +71,7 @@ def fetch_users():
         cursor.close()
         data.close()
         return []
-    columns = [desc[0].lower() for desc in cursor.description]
+    columns = [desc.lower() for desc in cursor.description]
     cursor.close()
     data.close()
     return [JinjaObject(zip(columns, row)) for row in raw]

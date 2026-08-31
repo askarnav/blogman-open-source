@@ -2,18 +2,15 @@ from datetime import date
 from flask import Flask, abort, session, render_template, redirect, url_for, flash, request
 from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
-# noinspection PyUnusedImports
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
 import psycopg2
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
-import os
 import sys
 import traceback
-from urllib.parse import urlparse
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
+app.config['SECRET_KEY'] = "fallback-secret-string-key"
 ckeditor = CKEditor(app)
 Bootstrap5(app)
 
@@ -21,25 +18,8 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
-
 def get_db_connection():
-    db_url = os.environ.get('DATABASE_URL', 'postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com')
-
-    # Standardize string schema representation
-    if db_url.startswith("postgres://"):
-        db_url = db_url.replace("postgres://", "postgresql://", 1)
-
-    parsed = urlparse(db_url)
-
-    return psycopg2.connect(
-        user=parsed.username,
-        password=parsed.password,
-        host=parsed.hostname,
-        port=parsed.port or 5432,
-        database=parsed.path.lstrip('/'),
-        sslmode='require'
-    )
-
+    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com', sslmode='require')
 
 class JinjaObject(dict):
     def __getattr__(self, name):
@@ -47,28 +27,24 @@ class JinjaObject(dict):
             return self[name]
         raise AttributeError(f"No attribute {name}")
 
-
 def fetch_all_as_dict(cursor):
     if not cursor.description:
         return []
-    columns = [desc[0].lower() for desc in cursor.description]
+    columns = [desc.lower() for desc in cursor.description]
     return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
-
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
     if not row or not cursor.description:
         return None
-    columns = [desc[0].lower() for desc in cursor.description]
+    columns = [desc.lower() for desc in cursor.description]
     return JinjaObject(zip(columns, row))
-
 
 class User(UserMixin):
     def __init__(self, user_id, name, email):
         self.id = str(user_id)
         self.name = name
         self.email = email
-
 
 @login.user_loader
 def load_user(user_id):
@@ -81,7 +57,6 @@ def load_user(user_id):
     if tup:
         return User(user_id=tup[0], name=tup[1], email=tup[2])
     return None
-
 
 @app.route('/register', methods=["POST", "GET"])
 def register():
@@ -114,7 +89,6 @@ def register():
             db.close()
     return render_template("register.html", form=form)
 
-
 @app.route('/login', methods=["GET", "POST"])
 def login():
     form = LoginForm()
@@ -130,7 +104,7 @@ def login():
             cursor.close()
             db.close()
         else:
-            columns = [desc[0].lower() for desc in cursor.description]
+            columns = [desc.lower() for desc in cursor.description]
             user_data = dict(zip(columns, row))
             cursor.close()
             db.close()
@@ -143,14 +117,12 @@ def login():
                 flash("Incorrect password!")
     return render_template("login.html", form=form)
 
-
 @app.route('/logout')
 def logout():
     session.clear()
     session["user_name"] = ""
     logout_user()
     return redirect(url_for('get_all_posts'))
-
 
 @app.route('/')
 def get_all_posts():
@@ -161,7 +133,6 @@ def get_all_posts():
     cursor.close()
     db.close()
     return render_template("index.html", all_posts=posts)
-
 
 @app.route("/post/<int:post_id>", methods=['POST', 'GET'])
 def show_post(post_id):
@@ -191,7 +162,6 @@ def show_post(post_id):
             return redirect(url_for('show_post', post_id=post_id))
     return render_template("post.html", post=requested_post, form=form, comments=comments)
 
-
 @app.route("/new-post", methods=["GET", "POST"])
 def add_new_post():
     form = CreatePostForm()
@@ -214,7 +184,6 @@ def add_new_post():
         db.close()
         return redirect(url_for("get_all_posts"))
     return render_template("make-post.html", form=form)
-
 
 @app.route("/edit-post/<int:post_id>", methods=["GET", "POST"])
 def edit_post(post_id):
@@ -247,7 +216,6 @@ def edit_post(post_id):
         return redirect(url_for("show_post", post_id=post_id))
     return render_template("make-post.html", form=edit_form, is_edit=True)
 
-
 @app.route("/delete/<int:post_id>")
 def delete_post(post_id):
     db = get_db_connection()
@@ -258,11 +226,9 @@ def delete_post(post_id):
     db.close()
     return redirect(url_for('get_all_posts'))
 
-
 @app.route("/about")
 def about():
     return render_template("about.html")
-
 
 @app.route("/contact", methods=["GET", "POST"])
 def contact():
@@ -285,7 +251,6 @@ def contact():
         return redirect(url_for('get_all_posts'))
     return render_template("contact.html", form=form)
 
-
 @app.errorhandler(Exception)
 def handle_global_exception(e):
     tb = traceback.format_exc()
@@ -300,7 +265,6 @@ def handle_global_exception(e):
     sys.stderr.write(log_payload)
     sys.stderr.flush()
     return render_template("500.html"), 500
-
 
 if __name__ == '__main__':
     app.run()
