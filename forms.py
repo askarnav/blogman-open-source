@@ -1,50 +1,31 @@
 import os
-import ssl
-import pg8000.dbapi
+import psycopg2
 from flask_wtf import FlaskForm
 from wtforms import StringField, SubmitField, PasswordField
 from wtforms.fields.simple import TextAreaField
 from wtforms.validators import DataRequired, URL, Email
 from flask_ckeditor import CKEditorField
-
-# Enforce secure SSL connection rules required by Render
-ssl_context = ssl.create_default_context()
+from urllib.parse import urlparse
 
 
 def get_forms_db_connection():
-    db_url = os.environ.get('DATABASE_URL')
-    if db_url:
-        clean_url = db_url.replace("postgresql://", "")
-        auth, rest = clean_url.split("@")
-        user, password = auth.split(":")
-        host_port, dbname = rest.split("/")
-        if ":" in host_port:
-            host, port = host_port.split(":")
-            port = int(port)
-        else:
-            host = host_port
-            port = 5432
-        return pg8000.dbapi.connect(
-            user=user,
-            password=password,
-            host=host,
-            port=port,
-            database=dbname,
-            ssl_context=ssl_context
-        )
-    else:
-        # Fallback to direct credentials with active SSL reinforcement
-        return pg8000.dbapi.connect(
-            user="askarnav",
-            password="O6TWul1z7prRicgvxdGikvmTIN95siTb",
-            host="://render.com",
-            port=5432,
-            database="posts_y0fp",
-            ssl_context=ssl_context
-        )
+    db_url = os.environ.get('DATABASE_URL', 'postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com')
+
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+    parsed = urlparse(db_url)
+
+    return psycopg2.connect(
+        user=parsed.username,
+        password=parsed.password,
+        host=parsed.hostname,
+        port=parsed.port or 5432,
+        database=parsed.path.lstrip('/'),
+        sslmode='require'
+    )
 
 
-# Class Wrapper: Ensures both dict['key'] and dict.key styles work perfectly in HTML templates
 class JinjaObject(dict):
     def __getattr__(self, name):
         if name in self:
@@ -62,7 +43,7 @@ def fetch(post_id=None):
         cursor.execute("SELECT * FROM blog_posts")
         raw = cursor.fetchall()
 
-    if not raw or raw is None:
+    if not raw or raw is None or raw[0] is None:
         cursor.close()
         data.close()
         return None if post_id else []
@@ -111,8 +92,6 @@ def fetch_users():
     data.close()
     return [JinjaObject(zip(columns, row)) for row in raw]
 
-
-# --- Flask WTF Form Structures ---
 
 class CreatePostForm(FlaskForm):
     title = StringField("Blog Post Title", validators=[DataRequired()])

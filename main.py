@@ -4,13 +4,13 @@ from flask_bootstrap import Bootstrap5
 from flask_ckeditor import CKEditor
 # noinspection PyUnusedImports
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user
-import pg8000.dbapi
-import ssl
+import psycopg2
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
 import os
 import sys
 import traceback
+from urllib.parse import urlparse
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
@@ -21,40 +21,24 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
-# Secure SSL wrapper mandatory for Render Postgres clusters
-ssl_context = ssl.create_default_context()
-
 
 def get_db_connection():
-    db_url = os.environ.get('DATABASE_URL')
-    if db_url:
-        clean_url = db_url.replace("postgresql://", "")
-        auth, rest = clean_url.split("@")
-        user, password = auth.split(":")
-        host_port, dbname = rest.split("/")
-        if ":" in host_port:
-            host, port = host_port.split(":")
-            port = int(port)
-        else:
-            host = host_port
-            port = 5432
-        return pg8000.dbapi.connect(
-            user=user,
-            password=password,
-            host=host,
-            port=port,
-            database=dbname,
-            ssl_context=ssl_context
-        )
-    else:
-        return pg8000.dbapi.connect(
-            user="askarnav",
-            password="O6TWul1z7prRicgvxdGikvmTIN95siTb",
-            host="://render.com",
-            port=5432,
-            database="posts_y0fp",
-            ssl_context=ssl_context
-        )
+    db_url = os.environ.get('DATABASE_URL', 'postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com')
+
+    # Standardize string schema representation
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+    parsed = urlparse(db_url)
+
+    return psycopg2.connect(
+        user=parsed.username,
+        password=parsed.password,
+        host=parsed.hostname,
+        port=parsed.port or 5432,
+        database=parsed.path.lstrip('/'),
+        sslmode='require'
+    )
 
 
 class JinjaObject(dict):
@@ -313,9 +297,10 @@ def handle_global_exception(e):
         f"Traceback:\n{tb}"
         "==========================================================\n"
     )
-
-
     sys.stderr.write(log_payload)
     sys.stderr.flush()
     return render_template("500.html"), 500
 
+
+if __name__ == '__main__':
+    app.run()
