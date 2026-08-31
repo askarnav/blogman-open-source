@@ -319,4 +319,3 @@ def handle_global_exception(e):
     sys.stderr.flush()
     return render_template("500.html"), 500
 
-if __name__ == 'main': app.run()
