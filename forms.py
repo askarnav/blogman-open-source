@@ -7,7 +7,7 @@ from wtforms.fields.simple import TextAreaField
 from wtforms.validators import DataRequired, URL, Email
 from flask_ckeditor import CKEditorField
 
-# Enforce secure SSL connection parameters required by Render
+# Enforce secure SSL connection rules required by Render
 ssl_context = ssl.create_default_context()
 
 
@@ -33,7 +33,7 @@ def get_forms_db_connection():
             ssl_context=ssl_context
         )
     else:
-        # Fallback direct string credentials with verified SSL context
+        # Fallback to direct credentials with active SSL reinforcement
         return pg8000.dbapi.connect(
             user="askarnav",
             password="O6TWul1z7prRicgvxdGikvmTIN95siTb",
@@ -62,12 +62,11 @@ def fetch(post_id=None):
         cursor.execute("SELECT * FROM blog_posts")
         raw = cursor.fetchall()
 
-    if not raw or raw[0] is None:
+    if not raw or raw is None:
         cursor.close()
         data.close()
         return None if post_id else []
 
-    # Dynamic Column Mapping: Read the exact column headers from the Postgres description header
     columns = [desc[0].lower() for desc in cursor.description]
     cursor.close()
     data.close()

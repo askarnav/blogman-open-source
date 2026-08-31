@@ -9,6 +9,8 @@ import ssl
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import CreatePostForm, fetch, ContactForm, Register, LoginForm, Comment, fetch_comments
 import os
+import sys
+import traceback
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get("FLASK_KEY", "fallback-secret-string-key")
@@ -19,14 +21,13 @@ login = LoginManager()
 login.init_app(app)
 login.login_view = 'login'
 
-# Enforce secure SSL connection rules required by Render
+# Secure SSL wrapper mandatory for Render Postgres clusters
 ssl_context = ssl.create_default_context()
 
 
 def get_db_connection():
     db_url = os.environ.get('DATABASE_URL')
     if db_url:
-        # Securely handle both internal and external connection string variations
         clean_url = db_url.replace("postgresql://", "")
         auth, rest = clean_url.split("@")
         user, password = auth.split(":")
@@ -46,11 +47,10 @@ def get_db_connection():
             ssl_context=ssl_context
         )
     else:
-        # Fallback to direct credentials with active SSL reinforcement
         return pg8000.dbapi.connect(
             user="askarnav",
-            password="YOUR_ROTATED_PASSWORD",
-            host="dpg-daakc0ugekts73ef0e80-a.oregon-postgres.render.com",
+            password="O6TWul1z7prRicgvxdGikvmTIN95siTb",
+            host="://render.com",
             port=5432,
             database="posts_y0fp",
             ssl_context=ssl_context
@@ -302,10 +302,6 @@ def contact():
     return render_template("contact.html", form=form)
 
 
-import sys
-import traceback
-
-
 @app.errorhandler(Exception)
 def handle_global_exception(e):
     tb = traceback.format_exc()
@@ -313,10 +309,14 @@ def handle_global_exception(e):
         "\n"
         "=================== LIVE APP EXCEPTION ===================\n"
         f"Exception Type: {type(e).__name__}\n"
-        f"Exception Message: {str(e)}\n"f"Traceback:\n{tb}""==========================================================\n")
+        f"Exception Message: {str(e)}\n"
+        f"Traceback:\n{tb}"
+        "==========================================================\n"
+    )
+
+
     sys.stderr.write(log_payload)
     sys.stderr.flush()
-    return render_template("login.html"), 500
+    return render_template("500.html"), 500
 
-if __name__ == 'main':
-    app.run()
+if __name__ == 'main': app.run()
