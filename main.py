@@ -19,7 +19,7 @@ login.init_app(app)
 login.login_view = 'login'
 
 def get_db_connection():
-    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com', sslmode='require')
+    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@dpg-daakc0ugekts73ef0e80-a.oregon-postgres.render.com/posts_y0fp', sslmode='require')
 
 class JinjaObject(dict):
     def __getattr__(self, name):
