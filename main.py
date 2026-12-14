@@ -19,7 +19,9 @@ login.init_app(app)
 login.login_view = 'login'
 
 def get_db_connection():
-    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@dpg-daakc0ugekts73ef0e80-a.oregon-postgres.render.com/posts_y0fp', sslmode='require')
+    return psycopg2.connect(
+        'postgresql://neondb_owner:npg_27tfWaThovNn@ep-patient-silence-bib456p0-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require'
+    )
 
 class JinjaObject(dict):
     def __getattr__(self, name):
