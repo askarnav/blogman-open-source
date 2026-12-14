@@ -33,7 +33,7 @@ def fetch(post_id=None):
         data.close()
         return None if post_id else []
 
-    columns = [desc.lower() for desc in cursor.description]
+    columns = [desc.name.lower() for desc in cursor.description]
     cursor.close()
     data.close()
 
@@ -57,7 +57,7 @@ def fetch_comments(post_id):
         cursor.close()
         data.close()
         return []
-    columns = [desc.lower() for desc in cursor.description]
+    columns = [desc.name.lower() for desc in cursor.description]
     cursor.close()
     data.close()
     return [JinjaObject(zip(columns, row)) for row in raw]
@@ -72,7 +72,7 @@ def fetch_users():
         cursor.close()
         data.close()
         return []
-    columns = [desc.lower() for desc in cursor.description]
+    columns = [desc.name.lower() for desc in cursor.description]
     cursor.close()
     data.close()
     return [JinjaObject(zip(columns, row)) for row in raw]
