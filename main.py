@@ -106,7 +106,7 @@ def login():
             cursor.close()
             db.close()
         else:
-            columns = [desc.lower() for desc in cursor.description]
+            columns = [desc.name.lower() for desc in cursor.description]
             user_data = dict(zip(columns, row))
             cursor.close()
             db.close()
