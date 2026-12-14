@@ -32,14 +32,14 @@ class JinjaObject(dict):
 def fetch_all_as_dict(cursor):
     if not cursor.description:
         return []
-    columns = [desc.lower() for desc in cursor.description]
+    columns = [desc.name.lower() for desc in cursor.description]
     return [JinjaObject(zip(columns, row)) for row in cursor.fetchall()]
 
 def fetch_one_as_dict(cursor):
     row = cursor.fetchone()
     if not row or not cursor.description:
         return None
-    columns = [desc.lower() for desc in cursor.description]
+    columns = [desc.name.lower() for desc in cursor.description]
     return JinjaObject(zip(columns, row))
 
 class User(UserMixin):
@@ -253,20 +253,17 @@ def contact():
         return redirect(url_for('get_all_posts'))
     return render_template("contact.html", form=form)
 
+from werkzeug.exceptions import HTTPException
+
 @app.errorhandler(Exception)
 def handle_global_exception(e):
+    if isinstance(e, HTTPException):
+        return e
     tb = traceback.format_exc()
-    log_payload = (
-        "\n"
-        "=================== LIVE APP EXCEPTION ===================\n"
-        f"Exception Type: {type(e).__name__}\n"
-        f"Exception Message: {str(e)}\n"
-        f"Traceback:\n{tb}"
-        "==========================================================\n"
-    )
-    sys.stderr.write(log_payload)
+    sys.stderr.write(f"\n=================== LIVE APP EXCEPTION ===================\n{tb}\n")
     sys.stderr.flush()
     return render_template("500.html"), 500
+
 
 if __name__ == '__main__':
     app.run()
