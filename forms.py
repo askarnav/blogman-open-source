@@ -7,8 +7,9 @@ from flask_ckeditor import CKEditorField
 
 
 def get_forms_db_connection():
-    return psycopg2.connect('postgresql://askarnav:O6TWul1z7prRicgvxdGikvmTIN95siTb@://render.com', sslmode='require')
-
+    return psycopg2.connect(
+        'postgresql://neondb_owner:npg_27tfWaThovNn@ep-patient-silence-bib456p0-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require'
+    )
 
 class JinjaObject(dict):
     def __getattr__(self, name):
